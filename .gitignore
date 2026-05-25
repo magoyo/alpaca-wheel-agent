@@ -1,0 +1,29 @@
+# SECRETS — never commit these
+.env
+*.env
+backend/data/
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+frontend/dist/
+backend/dist/
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# SQLite databases (contain encrypted keys + trade history)
+*.db
+*.db-shm
+*.db-wal
