@@ -1,16 +1,18 @@
 // backend/src/agent/decisionValidator.js
 // Validates every Claude decision before execution.
-// This is the safety net between AI reasoning and real money.
-// Checks: PDT rule, buying power, position limits, margin, ex-div, sizing bounds.
+// SGOV is treated as a cash equivalent — exempt from single-position size limits.
 
 import pdtGuard from '../strategies/pdtGuard.js';
 import getDb from '../db/schema.js';
 import logger from '../utils/logger.js';
 
-const MAX_SINGLE_POSITION_PCT = 0.20;  // 20% of portfolio per position
+const MAX_SINGLE_POSITION_PCT = 0.20;  // 20% of portfolio per position (stocks/options)
 const MIN_CASH_RESERVE_PCT    = 0.10;  // 10% minimum cash reserve
 const MAX_CSP_ASSIGNMENT_PCT  = 0.18;  // max 18% of portfolio for any CSP notional
 const MAX_SECTOR_PCT          = 0.40;  // max 40% in any sector
+
+// Securities treated as cash equivalents — exempt from position size limits
+const CASH_EQUIVALENTS = new Set(['SGOV', 'BIL', 'SHV', 'USFR', 'VMFXX']);
 
 export function validateDecisions(decisions, snapshot) {
   const validated = [];
@@ -30,7 +32,6 @@ export function validateDecisions(decisions, snapshot) {
     });
 
     if (result.approved) {
-      // Deduct buying power for approved trades (rough estimate)
       const bpImpact = estimateBuyingPowerImpact(decision);
       remainingBuyingPower -= bpImpact;
       remainingCash -= bpImpact;
@@ -49,17 +50,17 @@ export function validateDecisions(decisions, snapshot) {
 function validateSingleDecision(decision, context) {
   const { snapshot, remainingBuyingPower, remainingCash, minCashRequired, compliance } = context;
   const { account, positions } = snapshot;
+  const isCashEquivalent = CASH_EQUIVALENTS.has(decision.symbol);
 
-  // ── 1. Hold actions always pass ──────────────────────────────
-  if (decision.action === 'hold' || decision.action === 'add_to_watchlist' || decision.action === 'remove_from_watchlist') {
-    return { approved: true, reason: 'No trade action required' };
+  // ── 1. Non-trade actions always pass ─────────────────────────
+  if (['hold', 'add_to_watchlist', 'remove_from_watchlist', 'pause_watchlist'].includes(decision.action)) {
+    return { approved: true, reason: 'Non-trade action' };
   }
 
-  // ── 2. PDT check for closes ───────────────────────────────────
+  // ── 2. PDT check for same-day closes ─────────────────────────
   const isCloseAction = ['buy_to_close', 'sell_stock', 'sell_to_close'].includes(decision.action);
   if (isCloseAction) {
     const db = getDb();
-    // Check if we opened this today
     const openedToday = db.prepare(`
       SELECT id FROM trades
       WHERE symbol = ?
@@ -87,8 +88,8 @@ function validateSingleDecision(decision, context) {
       };
     }
 
-    // Cash reserve check
-    if (decision.action.includes('put') || decision.action === 'buy_stock') {
+    // Cash reserve check — SGOV purchases are exempt since they ARE the reserve
+    if (!isCashEquivalent && (decision.action.includes('put') || decision.action === 'buy_stock')) {
       if (remainingCash - estimatedCost < minCashRequired) {
         return {
           approved: false,
@@ -99,33 +100,35 @@ function validateSingleDecision(decision, context) {
     }
   }
 
-  // ── 4. Position size limit ────────────────────────────────────
-  if (decision.action === 'sell_to_open_put' && decision.strike && decision.quantity) {
-    const notional = decision.strike * decision.quantity * 100;
-    const pctOfPortfolio = notional / account.portfolioValue;
+  // ── 4. Position size limits ───────────────────────────────────
+  // SGOV and other cash equivalents are exempt — they can be 100% of portfolio
+  if (!isCashEquivalent) {
+    if (decision.action === 'sell_to_open_put' && decision.strike && decision.quantity) {
+      const notional = decision.strike * decision.quantity * 100;
+      const pctOfPortfolio = notional / account.portfolioValue;
 
-    if (pctOfPortfolio > MAX_CSP_ASSIGNMENT_PCT) {
-      return {
-        approved: false,
-        reason: `CSP notional ($${notional.toFixed(0)}) is ${(pctOfPortfolio * 100).toFixed(1)}% of portfolio — exceeds 18% limit. Reduce quantity.`,
-        code: 'POSITION_TOO_LARGE',
-      };
+      if (pctOfPortfolio > MAX_CSP_ASSIGNMENT_PCT) {
+        return {
+          approved: false,
+          reason: `CSP notional ($${notional.toFixed(0)}) is ${(pctOfPortfolio * 100).toFixed(1)}% of portfolio — exceeds 18% limit. Reduce quantity.`,
+          code: 'POSITION_TOO_LARGE',
+        };
+      }
     }
-  }
 
-  // Check if adding to an existing stock position would exceed 20%
-  if (['buy_stock', 'buy_to_open_leap'].includes(decision.action)) {
-    const existingPosition = positions.stocks.find(p => p.symbol === decision.symbol);
-    const existingValue = existingPosition?.marketValue || 0;
-    const newValue = (decision.limitPrice || decision.strike || 0) * (decision.quantity || 0);
-    const totalValue = existingValue + newValue;
+    if (['buy_stock', 'buy_to_open_leap'].includes(decision.action)) {
+      const existingPosition = positions.stocks.find(p => p.symbol === decision.symbol);
+      const existingValue = existingPosition?.marketValue || 0;
+      const newValue = (decision.limitPrice || 0) * (decision.quantity || 0);
+      const totalValue = existingValue + newValue;
 
-    if (totalValue / account.portfolioValue > MAX_SINGLE_POSITION_PCT) {
-      return {
-        approved: false,
-        reason: `Adding ${decision.symbol} would make it ${((totalValue / account.portfolioValue) * 100).toFixed(1)}% of portfolio — exceeds 20% limit.`,
-        code: 'POSITION_TOO_LARGE',
-      };
+      if (totalValue / account.portfolioValue > MAX_SINGLE_POSITION_PCT) {
+        return {
+          approved: false,
+          reason: `Adding ${decision.symbol} would make it ${((totalValue / account.portfolioValue) * 100).toFixed(1)}% of portfolio — exceeds 20% limit.`,
+          code: 'POSITION_TOO_LARGE',
+        };
+      }
     }
   }
 
@@ -139,18 +142,30 @@ function validateSingleDecision(decision, context) {
     };
   }
 
-  // ── 6. Symbol validation ─────────────────────────────────────
+  // ── 6. SGOV price sanity check ────────────────────────────────
+  // SGOV trades ~$50/share. If agent uses wildly wrong price, catch it.
+  if (decision.symbol === 'SGOV' && decision.limitPrice && decision.action === 'buy_stock') {
+    if (decision.limitPrice > 75 || decision.limitPrice < 40) {
+      return {
+        approved: false,
+        reason: `SGOV limit price $${decision.limitPrice} is outside expected range ($40-$75). Agent may be using incorrect price data.`,
+        code: 'SGOV_PRICE_SANITY',
+      };
+    }
+  }
+
+  // ── 7. Symbol validation ─────────────────────────────────────
   if (!decision.symbol || decision.symbol === 'PORTFOLIO') {
     return { approved: false, reason: 'Invalid symbol', code: 'INVALID_SYMBOL' };
   }
 
-  // ── 7. Quantity check ────────────────────────────────────────
+  // ── 8. Quantity check ────────────────────────────────────────
   if (!decision.quantity || decision.quantity <= 0) {
     return { approved: false, reason: 'Invalid quantity (must be > 0)', code: 'INVALID_QUANTITY' };
   }
 
-  // ── 8. Expiration check for new options ──────────────────────
-  if (decision.action === 'sell_to_open_put' || decision.action === 'sell_to_open_call') {
+  // ── 9. Expiration check for new options ──────────────────────
+  if (['sell_to_open_put', 'sell_to_open_call'].includes(decision.action)) {
     if (!decision.expiration) {
       return { approved: false, reason: 'Options require an expiration date', code: 'MISSING_EXPIRATION' };
     }
@@ -173,26 +188,16 @@ function validateSingleDecision(decision, context) {
 function estimateBuyingPowerImpact(decision) {
   switch (decision.action) {
     case 'sell_to_open_put':
-      // CSP: buying power = strike * qty * 100 (cash-secured)
       return (decision.strike || 0) * (decision.quantity || 0) * 100;
-
     case 'buy_to_close':
-      // Closing a short: costs the limit price * qty * 100
       return (decision.limitPrice || 0) * (decision.quantity || 0) * 100;
-
     case 'buy_stock':
     case 'buy_to_open_leap':
       return (decision.limitPrice || 0) * (decision.quantity || 0);
-
     case 'sell_to_open_call':
-      // Covered call: no additional BP required (covered by shares)
-      return 0;
-
     case 'sell_stock':
     case 'sell_to_close':
-      // Selling releases buying power
       return 0;
-
     default:
       return 0;
   }

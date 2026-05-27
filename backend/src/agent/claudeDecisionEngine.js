@@ -170,6 +170,10 @@ function buildContextMessage(snapshot, marketContext, optionEvaluations, screeni
   // Calculate SGOV position if held
   const sgovPosition = positions.stocks.find(p => p.symbol === 'SGOV');
   const sgovValue = sgovPosition?.marketValue || 0;
+  const sgovMarketPrice = marketContext.stocks['SGOV']?.price || null;
+  const sgovPriceNote = sgovMarketPrice
+    ? `Current SGOV price: $${sgovMarketPrice.toFixed(2)}/share — use this as your limit price when buying.`
+    : 'SGOV price not in snapshot — use ~$50.50 as limit price estimate.';
   const idleCash = account.cash;
   const cashReserveRequired = account.portfolioValue * 0.10;
   const deployableCash = Math.max(0, idleCash - cashReserveRequired);
@@ -187,6 +191,7 @@ function buildContextMessage(snapshot, marketContext, optionEvaluations, screeni
     `Deployable Cash:    $${deployableCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
     `Excess Idle Cash:   $${excessCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}${excessCash > 0 ? ' ← MUST deploy into position or SGOV this cycle' : ' ✓ within acceptable range'}`,
     '',
+    `SGOV Price:         ${sgovPriceNote}`,
     '--- COMPLIANCE ---',
     `Day Trades Used:    ${compliance.dayTradesUsed} / 3 (rolling 5-day window)`,
     `Safe to Trade:      ${compliance.pdtSafeToTrade ? 'YES' : 'NO — PDT LIMIT REACHED'}`,
