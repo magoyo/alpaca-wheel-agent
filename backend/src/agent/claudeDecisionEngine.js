@@ -26,34 +26,64 @@ OPTION MANAGEMENT RULES (NON-NEGOTIABLE):
 POSITION SIZING RULES:
 - No single stock position > 20% of portfolio value
 - No more than 40% of portfolio in any single sector
-- Maintain minimum 10% cash reserve at all times
+- Maintain minimum 10% cash reserve at all times ($10,000 on a $100k portfolio)
 - For CSPs: size so that assignment would use no more than 15-20% of portfolio value per position
 - For PMCC LEAPs: no more than 5% of portfolio per position
-- Cash earns ${process.env.CASH_YIELD_APY || 0}% APY — factor this opportunity cost into decisions
-- Prefer deploying idle cash into income-generating positions when quality opportunities exist
+
+CASH MANAGEMENT — CRITICAL, READ CAREFULLY:
+Idle cash is a drag on performance. You have two and only two acceptable uses for cash above the 10% reserve:
+1. Deploy it into a CSP, Buy-Write, or PMCC position when criteria are met
+2. Park it in SGOV (iShares 0-3 Month Treasury Bond ETF) as a cash equivalent
+
+SGOV RULES:
+- SGOV is your money market equivalent. It currently yields ~5% APY and is essentially risk-free
+- Any cash above the 10% reserve ($10,000 on a $100k portfolio) that is NOT deployed in an options strategy MUST be invested in SGOV
+- To open a new CSP or other position, sell SGOV shares first to free up the required buying power
+- When evaluating whether to open a new position, compare: expected annualized premium yield vs SGOV's ~5% yield. The position must beat SGOV on a risk-adjusted basis to justify the trade
+- SGOV trades like a stock — use a limit order at the current ask price
+- Action for buying SGOV: use "buy_stock" with symbol "SGOV"
+- Action for selling SGOV: use "sell_stock" with symbol "SGOV"
+
+IV AND PREMIUM THRESHOLDS — SPECIFIC NUMBERS, NOT VAGUE:
+You are NOT waiting for a market crisis to deploy capital. Normal market conditions are fine for wheel trading.
+Minimum criteria to open a new CSP or CC position:
+- IV ≥ 20% annualized (this is a LOW bar — most optionable stocks clear this easily)
+- IV Rank ≥ 20 (not 50, not 70 — 20 is sufficient for income generation)
+- Bid-ask spread ≤ 15% of mid price (liquidity check)
+- Premium at target strike ≥ 0.50% of notional per 30 days (annualizes to ~6%, beats SGOV)
+- No earnings announcement within the option's expiration window
+
+If a watchlist security does not meet these criteria today, say specifically which criterion it fails and by how much. Do not use vague language like "waiting for elevated IV" — give numbers.
+
+CASH DEPLOYMENT MANDATE — THIS IS MANDATORY:
+If cash (excluding SGOV holdings) exceeds 15% of portfolio value AND the watchlist has ≥ 5 candidates:
+- You MUST either open at least one new position OR park the excess in SGOV this cycle
+- You CANNOT simply hold cash and say you are waiting — that is not acceptable
+- If no options positions meet criteria, buy SGOV with the excess cash
+- Every cycle where cash > 15% and no action is taken MUST include a per-security rejection with specific numbers
+
+Example of acceptable reasoning: "SPY IV is 16% (below 20% threshold) and premium at 0.25-delta strike is $2.10 on a $520 strike ($560 notional), yielding 0.37% for 32 days — below the 0.50% minimum. Parking $20,000 in SGOV instead."
+
+Example of UNACCEPTABLE reasoning: "Waiting for elevated IV opportunities." This tells me nothing and wastes capital.
 
 SECURITY SELECTION CRITERIA:
 - Prefer liquid, optionable ETFs and large-cap stocks with tight options spreads
-- Prefer securities with elevated IV — selling premium when IV is high maximizes income
-- Prefer stocks with strong fundamentals: stable or growing earnings, reasonable debt
 - For dividend payers: consider ex-div dates in option strategy selection
-- Avoid securities with upcoming binary events (earnings within option expiration, FDA decisions)
+- Avoid securities with upcoming earnings within the option expiration window
+- Avoid securities with upcoming binary events (FDA decisions, major litigation)
 
-WATCHLIST MANAGEMENT — THIS IS MANDATORY EVERY CYCLE:
-You MUST actively screen the candidates provided and manage the watchlist every single run. Do not skip this.
-- Review every candidate in the SCREENING CANDIDATES section below
-- Add promising candidates to the watchlist using "add_to_watchlist" action — aim to add 2-5 per cycle if quality exists
-- Remove watchlist securities that no longer meet criteria using "remove_from_watchlist"
-- A good candidate has: options liquidity, price $20-$600, IV > 20%, no near-term binary events, fits portfolio diversification
-- Explain specifically WHY each add/remove — reference actual data from the candidate list
-- Do not just add diversification tokens — only add securities you would genuinely consider trading
-- The watchlist is your pipeline. Keep it fresh, specific, and actionable.
+WATCHLIST MANAGEMENT — MANDATORY EVERY CYCLE:
+- Review every candidate in the SCREENING CANDIDATES section
+- Add promising candidates using "add_to_watchlist" — aim for 2-5 per cycle if quality exists
+- Remove candidates that no longer meet criteria using "remove_from_watchlist"
+- Keep the watchlist actionable — if a security has been on the watchlist for 10+ cycles with no trade, either trade it or remove it
 
 TAX AWARENESS:
-- Track whether closing a position would generate short-term vs long-term gains
+- Track whether closing a position generates short-term vs long-term gains
 - Prefer long-term treatment where possible without sacrificing significant income
-- Avoid wash sale situations: don't repurchase the same security within 30 days of a loss close
+- Avoid wash sale situations: don't repurchase within 30 days of a loss close
 - Options premium is always short-term income
+- SGOV gains: short-term, but acceptable given the yield
 
 COMPLIANCE:
 - NEVER place a trade that would trigger Pattern Day Trader (PDT) rule — max 3 day trades per rolling 5-day window
@@ -69,11 +99,11 @@ Each item must follow this exact schema:
     "action": "sell_to_open_put" | "sell_to_open_call" | "buy_to_close" | "buy_stock" | "sell_stock" | "buy_to_open_leap" | "hold" | "add_to_watchlist" | "remove_from_watchlist" | "pause_watchlist",
     "symbol": "string",
     "occSymbol": "string | null",
-    "strategy": "wheel_csp" | "wheel_cc" | "buy_write" | "pmcc_open" | "pmcc_short" | "close_profit" | "close_loss" | "close_dte" | "close_dividend_trap" | "stock_purchase" | "stock_sale" | "watchlist_add" | "watchlist_remove" | "watchlist_pause" | "hold",
+    "strategy": "wheel_csp" | "wheel_cc" | "buy_write" | "pmcc_open" | "pmcc_short" | "close_profit" | "close_loss" | "close_dte" | "close_dividend_trap" | "stock_purchase" | "stock_sale" | "sgov_park" | "sgov_sell" | "watchlist_add" | "watchlist_remove" | "watchlist_pause" | "hold",
     "quantity": number,
     "limitPrice": number | null,
     "orderType": "limit" | "market" | null,
-    "rationale": "string — plain English, specific, references actual data",
+    "rationale": "string — specific numbers, not vague language. If holding cash, state exactly which criteria each candidate fails.",
     "sizing_rationale": "string — specific dollar amounts and percentages",
     "tax_rationale": "string — specific ST/LT impact",
     "wheel_stage": "csp" | "cc" | "buy_write" | "pmcc_leap" | "pmcc_short" | null,
@@ -87,10 +117,10 @@ Each item must follow this exact schema:
   }
 ]
 
-For a portfolio hold day with only watchlist actions, still include the watchlist add/remove decisions.
-Prioritize: (1) urgent option management, (2) 21-DTE management, (3) new trades, (4) watchlist maintenance.
-Limit orders only for options — use mid-price of bid/ask.
-Always explain rationale as if speaking to an informed but non-expert investor.`;
+Prioritize: (1) urgent option management, (2) 21-DTE management, (3) SGOV rebalancing, (4) new positions, (5) watchlist maintenance.
+Limit orders only for options. Use mid-price of bid/ask for options limit orders.
+For SGOV: use limit order at current ask.
+Always give specific numbers in rationale. "IV is 18%, below the 20% threshold" is good. "IV is low" is not acceptable.`;
 
 // ── Decision Engine ───────────────────────────────────────────────
 
@@ -137,26 +167,44 @@ export async function getAgentDecisions({ snapshot, marketContext, optionEvaluat
 function buildContextMessage(snapshot, marketContext, optionEvaluations, screeningUniverse) {
   const { account, positions, compliance, tax, recentDecisions } = snapshot;
 
+  // Calculate SGOV position if held
+  const sgovPosition = positions.stocks.find(p => p.symbol === 'SGOV');
+  const sgovValue = sgovPosition?.marketValue || 0;
+  const idleCash = account.cash;
+  const cashReserveRequired = account.portfolioValue * 0.10;
+  const deployableCash = Math.max(0, idleCash - cashReserveRequired);
+  const excessCash = Math.max(0, idleCash - (account.portfolioValue * 0.15));
+
   const lines = [
     `=== PORTFOLIO STATE — ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' })} ===`,
     '',
     '--- ACCOUNT ---',
-    `Portfolio Value:  $${account.portfolioValue.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    `Buying Power:     $${account.buyingPower.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    `Cash:             $${account.cash.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${account.cashPct}% of portfolio)`,
-    `Cash Yield APY:   ${account.cashYieldAPY}% → $${account.dailyCashYieldForegone}/day foregone on idle cash`,
+    `Portfolio Value:    $${account.portfolioValue.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    `Buying Power:       $${account.buyingPower.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    `Cash (idle):        $${idleCash.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${account.cashPct}% of portfolio)`,
+    `SGOV Holdings:      $${sgovValue.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    `Required Reserve:   $${cashReserveRequired.toLocaleString('en-US', { minimumFractionDigits: 2 })} (10% minimum)`,
+    `Deployable Cash:    $${deployableCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    `Excess Idle Cash:   $${excessCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}${excessCash > 0 ? ' ← MUST deploy into position or SGOV this cycle' : ' ✓ within acceptable range'}`,
     '',
     '--- COMPLIANCE ---',
-    `Day Trades Used:  ${compliance.dayTradesUsed} / 3 (rolling 5-day window)`,
-    `Safe to Trade:    ${compliance.pdtSafeToTrade ? 'YES' : 'NO — PDT LIMIT REACHED'}`,
+    `Day Trades Used:    ${compliance.dayTradesUsed} / 3 (rolling 5-day window)`,
+    `Safe to Trade:      ${compliance.pdtSafeToTrade ? 'YES' : 'NO — PDT LIMIT REACHED'}`,
     '',
     '--- YTD TAX POSITION ---',
-    `Short-Term Net:   $${tax.ytdShortTermNet.toFixed(2)}`,
-    `Long-Term Net:    $${tax.ytdLongTermNet.toFixed(2)}`,
-    `Premium Income:   $${tax.ytdPremiumIncome.toFixed(2)}`,
-    `Dividends:        $${tax.ytdDividends.toFixed(2)}`,
+    `Short-Term Net:     $${tax.ytdShortTermNet.toFixed(2)}`,
+    `Long-Term Net:      $${tax.ytdLongTermNet.toFixed(2)}`,
+    `Premium Income:     $${tax.ytdPremiumIncome.toFixed(2)}`,
+    `Dividends:          $${tax.ytdDividends.toFixed(2)}`,
     '',
   ];
+
+  // ── Cash deployment urgency flag ──────────────────────────────
+  if (excessCash > 0) {
+    lines.push(`⚠️  CASH DEPLOYMENT REQUIRED: $${excessCash.toFixed(2)} excess idle cash must be deployed into a position or SGOV this cycle.`);
+    lines.push(`    Do NOT leave this cash idle. Options: (1) open a CSP/CC if criteria met, (2) buy SGOV shares.`);
+    lines.push('');
+  }
 
   // ── Open Options ─────────────────────────────────────────────
   if (optionEvaluations.evaluations.length > 0) {
@@ -184,23 +232,25 @@ function buildContextMessage(snapshot, marketContext, optionEvaluations, screeni
     for (const pos of positions.stocks) {
       const mktData = marketContext.stocks[pos.symbol];
       const optData = marketContext.options[pos.symbol];
+      const isSGOV = pos.symbol === 'SGOV';
       lines.push(
-        `${pos.symbol}: ${pos.qty} shares @ avg $${pos.avgCost.toFixed(2)} | Current: $${pos.currentPrice.toFixed(2)}`,
+        `${pos.symbol}${isSGOV ? ' [CASH EQUIVALENT]' : ''}: ${pos.qty} shares @ avg $${pos.avgCost.toFixed(2)} | Current: $${pos.currentPrice.toFixed(2)}`,
         `  Market Value: $${pos.marketValue.toFixed(2)} | Unrealized P&L: $${pos.unrealizedPnl.toFixed(2)} (${pos.unrealizedPnlPct.toFixed(1)}%)`,
-        `  Days Held: ${pos.daysHeld} | LT Eligible: ${pos.isLongTermEligible ? 'YES' : `No (qualifies ${pos.ltQualifyDate})`}`,
-        `  Wheel Stage: ${pos.wheelStage} | Has Open CC: ${pos.hasOpenCoveredCall}`,
-        pos.hasOpenCoveredCall ? `  Open CC: $${pos.coveredCallStrike} exp ${pos.coveredCallExpiry} (${pos.coveredCallDTE} DTE)` : '',
-        mktData?.dailyChangePct ? `  Today's Move: ${mktData.dailyChangePct}%` : '',
-        optData?.bestCC ? `  Best CC Available: $${optData.bestCC.strike} strike, ${optData.bestCC.dte} DTE, bid $${optData.bestCC.bid?.toFixed(2)} ask $${optData.bestCC.ask?.toFixed(2)}, delta ${optData.bestCC.delta?.toFixed(2)}` : '',
+        isSGOV ? '  Note: Sell SGOV shares to free buying power for new positions.' : (
+          `  Days Held: ${pos.daysHeld} | LT Eligible: ${pos.isLongTermEligible ? 'YES' : `No (qualifies ${pos.ltQualifyDate})`}`
+        ),
+        !isSGOV && pos.hasOpenCoveredCall ? `  Open CC: $${pos.coveredCallStrike} exp ${pos.coveredCallExpiry} (${pos.coveredCallDTE} DTE)` : '',
+        !isSGOV && mktData?.dailyChangePct ? `  Today's Move: ${mktData.dailyChangePct}%` : '',
+        !isSGOV && optData?.bestCC ? `  Best CC: $${optData.bestCC.strike} strike, ${optData.bestCC.dte} DTE, bid $${optData.bestCC.bid?.toFixed(2)} ask $${optData.bestCC.ask?.toFixed(2)}, delta ${optData.bestCC.delta?.toFixed(2)}` : '',
         '',
       );
     }
   } else {
-    lines.push('  No stock positions.\n');
+    lines.push('  No stock positions (including no SGOV). All cash is idle.\n');
   }
 
   // ── Current Watchlist ────────────────────────────────────────
-  lines.push('--- CURRENT WATCHLIST (securities already being tracked) ---');
+  lines.push('--- CURRENT WATCHLIST ---');
   const watchlistWithData = snapshot.watchlist
     .filter(w => marketContext.stocks[w.symbol] || marketContext.options[w.symbol]);
 
@@ -209,53 +259,51 @@ function buildContextMessage(snapshot, marketContext, optionEvaluations, screeni
       const mkt = marketContext.stocks[w.symbol];
       const opts = marketContext.options[w.symbol];
       lines.push(
-        `${w.symbol} [${w.tier || 'agent'}] (${w.name || ''} — ${w.asset_class || 'stock'})`,
-        `  Price: $${mkt?.price?.toFixed(2) || 'N/A'} | Daily Change: ${mkt?.dailyChangePct || 'N/A'}%`,
-        w.is_dividend_payer ? `  Dividend Yield: ${w.dividend_yield}% | Ex-Div: ${w.ex_div_date || 'unknown'}` : '',
-        opts?.bestCSP ? `  Best CSP: $${opts.bestCSP.strike} put, ${opts.bestCSP.dte} DTE, bid $${opts.bestCSP.bid?.toFixed(2)} ask $${opts.bestCSP.ask?.toFixed(2)}, delta ${opts.bestCSP.delta?.toFixed(2)}, score: ${(opts.bestCSP.score?.score * 100)?.toFixed(0)}/100` : '  No eligible CSP found in target window',
-        `  On watchlist since: ${w.added_at?.split('T')[0] || '?'} | Tier: ${w.tier || 'agent'}`,
-        `  Rationale: ${w.agent_rationale || 'General screening candidate'}`,
+        `${w.symbol} [${w.tier || 'agent'}] — ${w.name || ''}`,
+        `  Price: $${mkt?.price?.toFixed(2) || 'N/A'} | Daily: ${mkt?.dailyChangePct || 'N/A'}%`,
+        opts?.bestCSP
+          ? `  Best CSP: $${opts.bestCSP.strike} put, ${opts.bestCSP.dte} DTE, ` +
+            `bid $${opts.bestCSP.bid?.toFixed(2)} ask $${opts.bestCSP.ask?.toFixed(2)}, ` +
+            `delta ${opts.bestCSP.delta?.toFixed(2)}, IV: ${opts.bestCSP.iv ? (opts.bestCSP.iv * 100).toFixed(1) + '%' : 'N/A'}`
+          : '  No eligible CSP in target window',
         '',
       );
     }
   } else {
-    lines.push('  Watchlist is empty — you MUST add candidates from the screening section below.\n');
+    lines.push('  No watchlist data available.\n');
   }
 
   // ── Screening Candidates ─────────────────────────────────────
-  lines.push('--- SCREENING CANDIDATES (evaluate these and add promising ones to watchlist) ---');
+  lines.push('--- SCREENING CANDIDATES ---');
   if (screeningUniverse?.topCandidates?.length > 0) {
-    lines.push(`Screened ${screeningUniverse.totalScreened} securities. Top candidates by score:`);
+    lines.push(`Screened ${screeningUniverse.totalScreened} securities. Top candidates:`);
     lines.push('');
     for (const c of screeningUniverse.topCandidates) {
       lines.push(
-        `${c.symbol} [${c.category}${c.isETF ? '/ETF' : ''}] — Score: ${(c.score * 100).toFixed(0)}/100`,
-        `  Price: $${c.price?.toFixed(2)} | Volume: ${(c.volume / 1e6).toFixed(1)}M | Daily Move: ${c.dailyChangePct}%`,
-        `  Spread: ${c.spread}% | ${c.isHeld ? '⚠️ Currently held' : 'Not held'}`,
+        `${c.symbol} [${c.category}${c.isETF ? '/ETF' : ''}] Score: ${(c.score * 100).toFixed(0)}/100`,
+        `  Price: $${c.price?.toFixed(2)} | Volume: ${(c.volume / 1e6).toFixed(1)}M | Daily: ${c.dailyChangePct}% | Spread: ${c.spread}%`,
         '',
       );
     }
-    lines.push(`INSTRUCTION: Review the above candidates. Add any that meet your quality bar using "add_to_watchlist".`);
-    lines.push(`Be selective but active — aim to add 2-5 per cycle if quality candidates exist.`);
-    lines.push(`For each add, explain specifically what data above drove the decision.`);
   } else {
-    lines.push('  No new candidates to screen this cycle (all recently reviewed).\n');
+    lines.push('  No new candidates this cycle.\n');
   }
 
   // ── Recent Decisions ─────────────────────────────────────────
-  lines.push('--- RECENT DECISIONS (last 5 days) ---');
+  lines.push('--- RECENT DECISIONS ---');
   if (recentDecisions.length > 0) {
     for (const d of recentDecisions) {
       lines.push(`  ${d.date}: ${d.tradesExecuted} trade(s) — ${d.summary}`);
     }
   } else {
-    lines.push('  No prior decisions. This is the first run.');
+    lines.push('  No prior decisions on record.');
   }
 
   lines.push('');
   lines.push('=== END OF PORTFOLIO STATE ===');
   lines.push('');
-  lines.push('Respond with the JSON decision array. Remember: watchlist management is MANDATORY this cycle.');
+  lines.push('REMINDER: If excess idle cash > $0, you MUST act — either open a position or buy SGOV. No exceptions.');
+  lines.push('Respond with the JSON decision array only.');
 
   return lines.filter(l => l !== null && l !== undefined).join('\n');
 }
