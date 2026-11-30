@@ -155,7 +155,7 @@ frontend/src/
 ## Phases
 
 - ✅ **Phase 1** (this release): Scaffold, DB, keystore, Alpaca client, option rules, tax engine, Vue dashboard
-- 🔜 **Phase 2**: Claude agent brain, strategy execution, daily scheduler
+- ✅ **Phase 2**: Claude agent brain, strategy execution, daily scheduler
 - 🔜 **Phase 3**: Live account support, 3.3% cash yield optimization, full Positions/Options views
 
 ---
